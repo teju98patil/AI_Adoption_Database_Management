@@ -1,0 +1,2461 @@
+---
+title: "AI Adoption and Workplace Productivity"
+subtitle: "A Relational Data Management and Analytics System"
+author: "Tejaswini Patil"
+lang: en
+
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    theme: cosmo
+    highlight-style: github
+    code-fold: true
+    code-tools: true
+    embed-resources: true
+
+  pdf:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    geometry: margin=2.5cm
+    fontsize: 11pt
+
+execute:
+  warning: false
+  message: false
+  echo: true
+
+jupyter: python3
+---
+
+# Introduction {.unnumbered}
+
+Artificial intelligence is increasingly used in workplace activities such as data processing, coding, content generation and workflow automation. Understanding how AI usage is associated with productivity, task automation and time savings requires data that can be stored consistently, retrieved efficiently and analyzed systematically.
+
+This project develops a relational data management and analytics system using Python and SQLite. A synthetic dataset on AI agent adoption and workplace productivity provides the basis for demonstrating data preparation, database design, programming and numerical analysis.
+
+The project consists of three main parts:
+
+- Part 1 focuses on relational database design, data cleaning, database implementation and analytical SQL queries.
+- Part 2 demonstrates object-oriented programming through the implementation of Stack and Queue data structures.
+- Part 3 retrieves information from the relational database and applies NumPy and Matplotlib for numerical analysis and visualization.
+
+The project emphasizes reproducibility, data integrity and structured analytical workflows rather than establishing causal or representative real-world conclusions.
+
+# Part 1: Data Management and Database Implementation
+
+## Dataset Selection and Problem Definition
+
+### Research Question
+
+How can a relational database support the structured management and analysis of AI agent adoption and workplace productivity data?
+
+### Project Objectives
+
+- Prepare and validate a structured dataset for relational database storage.
+- Design and implement a normalized SQLite database using Python.
+- Demonstrate database integrity, CRUD operations, analytical queries and indexing.
+- Apply object-oriented programming principles through Stack and Queue implementations.
+- Examine AI adoption and workplace productivity patterns using NumPy and Matplotlib.
+
+### Import Required Libraries
+
+```{python}
+# Import libraries for data management and analysis
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import sqlite3
+import kagglehub
+from pathlib import Path
+```
+
+### Dataset Acquisition
+
+The selected dataset is AI Agent Adoption and Workplace Productivity (2024–2026), available on Kaggle [1].
+
+The original CSV is reused when available locally. KaggleHub downloads the dataset only if the original file is missing, supporting reproducibility without requiring an internet connection for every execution.
+
+```{python}
+# Define the original dataset location
+data_dir = Path("data")
+data_dir.mkdir(parents=True, exist_ok=True)
+
+raw_csv = (
+    data_dir /
+    "AI_Agent_Adoption_Workplace_Productivity_2024_2026.csv"
+)
+
+# Download only if the original dataset is missing
+if not raw_csv.exists():
+    kagglehub.dataset_download(
+        "eishatuzzuhra/ai-agent-adoption-and-workplaceproductivity20242026",
+        output_dir=str(data_dir)
+    )
+
+# Verify dataset availability
+assert raw_csv.exists(), "Original dataset file not found."
+
+print("Dataset location:", raw_csv)
+print("Dataset available successfully.")
+```
+
+The selected dataset contains synthetic observations of AI agent adoption and workplace productivity between 2024 and 2026.
+
+It includes information about countries, industries, job roles, AI usage levels, AI agent types, training hours, time savings, productivity changes and employee experience indicators.
+
+The original dataset contains 523 observations and 22 variables. Since the data is synthetic, it is used for demonstrating database management and analytical techniques rather than establishing real-world conclusions.
+
+### Identify Dataset Files
+
+```{python}
+# Identify the original source file
+print("Original dataset:", raw_csv.name)
+```
+
+### Dataset Loading and Initial Inspection
+
+The downloaded CSV file is loaded into a Pandas DataFrame to examine its structure, dimensions and contents.
+
+```{python}
+# Load the original dataset
+df = pd.read_csv(raw_csv)
+
+# Display the first five records
+df.head()
+```
+
+### Dataset Dimensions
+
+```{python}
+# Display the number of rows and columns
+print("Number of rows:", df.shape[0])
+print("Number of columns:", df.shape[1])
+```
+
+### Dataset Structure
+
+```{python}
+# Display column names, data types and non-null counts
+df.info()
+```
+
+### Data Quality Assessment
+
+Before designing the database, the dataset is examined for missing values, duplicate records, inconsistent categories and invalid numerical values.
+
+```{python}
+# Calculate missing values and percentages
+missing_summary = pd.DataFrame({
+    "Missing Values": df.isna().sum(),
+    "Missing Percentage": (df.isna().mean() * 100).round(2)
+})
+
+# Display columns containing missing values
+missing_summary = missing_summary[
+    missing_summary["Missing Values"] > 0
+].sort_values("Missing Values", ascending=False)
+
+missing_summary
+```
+
+### Duplicate Records and Unique Identifiers
+
+```{python}
+# Check duplicate observations and identifiers
+print("Duplicate rows:", df.duplicated().sum())
+
+print(
+    "Duplicate Record IDs:",
+    df["Record_ID"].duplicated().sum()
+)
+
+print(
+    "Unique Record IDs:",
+    df["Record_ID"].nunique()
+)
+```
+
+### Categorical Data Inspection
+
+```{python}
+# Identify categorical columns
+categorical_columns = df.select_dtypes(
+    include=["object", "string", "category"]
+).columns
+
+# Display unique categories, excluding record identifiers
+for column in categorical_columns:
+
+    if column != "Record_ID":
+        print(f"\n{column}:")
+        print(df[column].unique())
+```
+
+### Numerical Data Inspection
+
+```{python}
+# Generate descriptive statistics
+df.describe().round(2).T
+```
+
+## Data Cleaning and Preparation
+
+A separate copy of the original dataset is created to preserve the raw data. The cleaning process focuses on correcting inconsistent categories, identifying invalid numerical values and handling missing information.
+
+### Create a Working Copy
+
+```{python}
+# Preserve the original dataset
+df_clean = df.copy()
+
+print("Original dataset:", df.shape)
+print("Working dataset:", df_clean.shape)
+```
+
+### Inspect Potentially Invalid Values
+
+```{python}
+# Identify negative training hours
+df_clean.loc[
+    df_clean["Training_Hours"] < 0,
+    ["Record_ID", "Training_Hours"]
+]
+```
+
+```{python}
+# Inspect trust ratings above 10
+df_clean.loc[
+    df_clean["Trust_in_AI"] > 10,
+    ["Record_ID", "Trust_in_AI"]
+]
+```
+
+### Inspect Potential Outliers
+
+```{python}
+# Inspect observations with the highest monthly AI costs
+df_clean.nlargest(
+    5, "Monthly_AI_Cost"
+)[[
+    "Record_ID",
+    "Company_Size",
+    "AI_Agent_Type",
+    "Monthly_AI_Cost"
+]]
+```
+
+```{python}
+# Inspect observations with the highest training hours
+df_clean.nlargest(
+    5, "Training_Hours"
+)[[
+    "Record_ID",
+    "AI_Skill_Level",
+    "Training_Hours"
+]]
+```
+
+### Standardization of Categorical Data
+
+Leading and trailing whitespace and inconsistent capitalization are corrected to ensure consistent categories before inserting the data into the database.
+
+```{python}
+# Select categorical columns except the record identifier
+text_columns = [
+    column for column in categorical_columns
+    if column != "Record_ID"
+]
+
+# Standardize whitespace and capitalization
+for column in text_columns:
+    df_clean[column] = (
+        df_clean[column].str.strip().str.title()
+    )
+```
+
+### Standardization of Alternative Category Names
+
+Alternative spellings and abbreviations that represent the same category are standardized using explicit mapping dictionaries.
+
+Categories that may have different meanings, such as Retail and Retail & E-Commerce, are retained separately.
+
+```{python}
+# Standardize country names
+country_cleaning_mapping = {
+    "Uk": "United Kingdom",
+    "U.K.": "United Kingdom",
+    "United States Of America": "United States"
+}
+
+df_clean["Country"] = df_clean["Country"].replace(
+    country_cleaning_mapping
+)
+
+# Standardize industry categories
+df_clean["Industry"] = df_clean["Industry"].replace({
+    "It / Technology": "Technology",
+    "Banking & Finance": "Finance & Banking",
+    "Telecom": "Telecommunications",
+    "Retail And E-Commerce": "Retail & E-Commerce"
+})
+
+# Standardize company size categories
+df_clean["Company_Size"] = df_clean["Company_Size"].replace({
+    "Small": "Small (1-50)",
+    "Medium": "Medium (51-250)",
+    "Mid-Size (51-250)": "Medium (51-250)",
+    "Large": "Large (251-1000)",
+    "Enterprise": "Enterprise (1000+)",
+    "Large Enterprise (1000+)": "Enterprise (1000+)"
+})
+
+# Standardize equivalent job role labels
+df_clean["Job_Role"] = df_clean["Job_Role"].replace({
+    "Swe": "Software Engineer",
+    "Human Resources Specialist": "HR Specialist",
+    "Hr Specialist": "HR Specialist",
+    "Finance Analyst": "Financial Analyst"
+})
+
+# Standardize age group formats
+df_clean["Age_Group"] = (
+    df_clean["Age_Group"]
+    .str.replace("–", "-", regex=False)
+    .str.replace(" To ", "-", regex=False)
+)
+
+# Standardize AI skill levels
+df_clean["AI_Skill_Level"] = df_clean["AI_Skill_Level"].replace({
+    "Mid": "Intermediate",
+    "Adv.": "Advanced",
+    "Novice": "Beginner"
+})
+
+# Standardize collaboration levels
+df_clean["Human_AI_Collaboration"] = (
+    df_clean["Human_AI_Collaboration"]
+    .replace({"Medium": "Moderate"})
+)
+```
+
+### Handling Invalid Numerical Values
+
+Negative training hours are not meaningful and are therefore replaced with missing values.
+
+Unusually high but potentially valid observations are retained. The trust rating above 10 is also retained because the measurement scale has not been independently confirmed.
+
+```{python}
+# Count invalid negative training values
+invalid_training = (
+    df_clean["Training_Hours"] < 0
+).sum()
+
+# Replace negative training hours with missing values
+df_clean.loc[
+    df_clean["Training_Hours"] < 0,
+    "Training_Hours"
+] = np.nan
+
+print(
+    "Invalid training values corrected:",
+    invalid_training
+)
+```
+
+### Data Cleaning Validation
+
+The cleaned dataset is compared with the original dataset to verify that the cleaning process has improved consistency without removing observations.
+
+```{python}
+# Compare unique categories before and after cleaning
+category_comparison = pd.DataFrame({
+    "Before Cleaning": df[text_columns].nunique(),
+    "After Cleaning": df_clean[text_columns].nunique()
+})
+
+category_comparison["Reduction"] = (
+    category_comparison["Before Cleaning"]
+    - category_comparison["After Cleaning"]
+)
+
+category_comparison
+```
+
+```{python}
+# Verify the cleaned dataset
+print("Original records:", len(df))
+print("Cleaned records:", len(df_clean))
+print("Duplicate records:", df_clean.duplicated().sum())
+
+print(
+    "Duplicate Record IDs:",
+    df_clean["Record_ID"].duplicated().sum()
+)
+
+print(
+    "Total missing values:",
+    df_clean.isna().sum().sum()
+)
+```
+
+The cleaning process reduced inconsistent categorical labels while preserving all 523 original observations.
+
+The total number of missing values increased from 90 to 91 because one invalid negative training value was replaced with a missing value.
+
+Missing observations are intentionally preserved rather than replaced with artificial measurements.
+
+### Exporting the Cleaned Dataset
+
+```{python}
+# Define the output location
+cleaned_path = Path("data/ai_adoption_cleaned.csv")
+
+# Export the cleaned dataset
+df_clean.to_csv(cleaned_path, index=False)
+
+print("Cleaned dataset saved to:", cleaned_path)
+print("Dataset dimensions:", df_clean.shape)
+```
+
+## Database Technology Selection and Justification
+
+### Database Requirements
+
+The selected dataset contains 523 records and 22 variables.
+
+The data has a structured format and includes repeated information about countries, industries, job roles and AI agents.
+
+The database should support efficient data storage, retrieval, filtering, aggregation and modification. It should also maintain consistent relationships between entities and support the analysis of AI adoption and workplace productivity.
+
+### Comparison of Database Technologies
+
+| Criteria | SQLite | MongoDB |
+|---|---|---|
+| Database model | Relational | Document-oriented |
+| Storage format | Structured tables | BSON documents |
+| Schema | Defined structure | Flexible structure |
+| Relationships | Primary and foreign keys | Embedding and references |
+| Query language | SQL | MongoDB Query Language |
+| Setup | No separate server | Server or hosted service |
+| Portability | Single database file | Requires MongoDB environment |
+
+### Selection of SQLite
+
+SQLite was selected because the dataset is structured, relatively small and contains several related categories [2].
+
+A relational database allows repeated information to be organized into separate tables and connected using primary and foreign keys. This improves data consistency and supports meaningful SQL queries.
+
+SQLite also integrates with Python through the sqlite3 module and does not require a separate database server [4].
+
+MongoDB is a suitable alternative for applications with flexible or frequently changing data structures [3]. However, its additional setup and document-based flexibility are not necessary for this project.
+
+A limitation of SQLite is that it is less suitable for applications involving many simultaneous database writers.
+
+For the scope of this individual project, SQLite provides an appropriate balance of functionality, simplicity and reproducibility.
+
+## Database Schema and Data Model Design
+
+### Identification of Database Entities
+
+The dataset contains repeated information about countries, industries, job roles and AI agent types.
+
+These categories are identified as separate database entities to improve data consistency and organization.
+
+```{python}
+# Identify the categories for the reference tables
+entity_columns = [
+    "Country",
+    "Industry",
+    "Job_Role",
+    "AI_Agent_Type"
+]
+
+# Inspect unique values for each entity
+for column in entity_columns:
+
+    print(f"\n{column}")
+
+    print(
+        "Unique values:",
+        df_clean[column].nunique()
+    )
+
+    print(
+        sorted(df_clean[column].dropna().unique())
+    )
+```
+
+### Validation of Database Design Requirements
+
+```{python}
+# Verify the proposed primary key
+print(
+    "Missing Record IDs:",
+    df_clean["Record_ID"].isna().sum()
+)
+
+print(
+    "Unique Record IDs:",
+    df_clean["Record_ID"].is_unique
+)
+
+# Check for missing reference values
+print("\nMissing reference values:")
+print(df_clean[entity_columns].isna().sum())
+
+# Verify that task counts are whole numbers
+tasks = df_clean["Tasks_Automated"].dropna()
+
+print(
+    "\nWhole-number task counts:",
+    (tasks % 1 == 0).all()
+)
+```
+
+### Entity Relationship Diagram
+
+The relational data model consists of four reference tables and one central adoption records table.
+
+Each adoption record is connected to its corresponding country, industry, job role and AI agent through foreign keys.
+
+```{mermaid}
+%%| label: fig-database-erd
+%%| fig-cap: "Relational database model for AI agent adoption and workplace productivity"
+
+erDiagram
+    COUNTRIES ||--o{ ADOPTION_RECORDS : categorizes
+    INDUSTRIES ||--o{ ADOPTION_RECORDS : categorizes
+    JOB_ROLES ||--o{ ADOPTION_RECORDS : describes
+    AI_AGENTS ||--o{ ADOPTION_RECORDS : classifies
+
+    COUNTRIES {
+        INTEGER country_id PK
+        TEXT country_name UK
+    }
+
+    INDUSTRIES {
+        INTEGER industry_id PK
+        TEXT industry_name UK
+    }
+
+    JOB_ROLES {
+        INTEGER role_id PK
+        TEXT role_name UK
+    }
+
+    AI_AGENTS {
+        INTEGER agent_id PK
+        TEXT agent_type UK
+    }
+
+    ADOPTION_RECORDS {
+        TEXT record_id PK
+        INTEGER country_id FK
+        INTEGER industry_id FK
+        INTEGER role_id FK
+        INTEGER agent_id FK
+        INTEGER year
+    }
+```
+
+The diagram illustrates four one-to-many relationships.
+
+Each reference category can be associated with multiple adoption records, while each adoption record references one category from each reference table.
+
+The central table also stores the remaining workplace, AI adoption, productivity, cost and employee experience attributes.
+
+### Database Normalization
+
+Database normalization is applied to improve consistency and reduce unnecessary duplication.
+
+- First Normal Form (1NF): Each field contains a single value and each observation has a unique identifier.
+- Second Normal Form (2NF): The tables use single-column primary keys, avoiding partial dependencies.
+- Third Normal Form (3NF): Category identifiers and their descriptive names are separated into reference tables. This avoids storing descriptive names that depend on foreign key identifiers in the central table.
+
+The design assumes that the remaining non-key attributes depend on the observation identifier and that no additional transitive dependencies exist.
+
+### Data Integrity
+
+Primary keys ensure that records are uniquely identified.
+
+Foreign keys maintain valid relationships between tables [5].
+
+Unique constraints prevent duplicate reference categories.
+
+Missing measurements are preserved as NULL values rather than replaced with artificial values.
+
+### Database Data Dictionary
+
+| Attribute | SQLite Data Type | Description |
+|---|---|---|
+| record_id | TEXT | Unique observation identifier |
+| year | INTEGER | Observation year |
+| country_id | INTEGER | Foreign key referencing countries |
+| industry_id | INTEGER | Foreign key referencing industries |
+| company_size | TEXT | Company size category |
+| role_id | INTEGER | Foreign key referencing job roles |
+| age_group | TEXT | Age group category |
+| ai_agent_usage | TEXT | Level of AI agent usage |
+| agent_id | INTEGER | Foreign key referencing AI agents |
+| tasks_automated | INTEGER | Number of automated tasks |
+| hours_saved_per_week | REAL | Weekly hours saved |
+| productivity_change_percent | REAL | Recorded percentage change in productivity |
+| ai_skill_level | TEXT | AI skill level category |
+| training_hours | REAL | Number of training hours |
+| monthly_ai_cost | REAL | Recorded monthly AI cost |
+| job_satisfaction | REAL | Job satisfaction score |
+| workload_level | TEXT | Workload category |
+| trust_in_ai | REAL | Trust in AI score |
+| human_ai_collaboration | TEXT | Human-AI collaboration level |
+| error_rate | REAL | Recorded error rate |
+| job_risk_level | TEXT | Job risk category |
+| overall_ai_impact | TEXT | Overall AI impact category |
+
+The record_id attribute serves as the primary key of the central adoption records table.
+
+The four foreign key attributes establish relationships with the reference tables.
+
+The reference tables contain the following attributes:
+
+| Table | Primary Key (INTEGER) | Unique Attribute (TEXT) |
+|---|---|---|
+| countries | country_id | country_name |
+| industries | industry_id | industry_name |
+| job_roles | role_id | role_name |
+| ai_agents | agent_id | agent_type |
+
+## Database Implementation
+
+### Establishing a Database Connection
+
+A SQLite database is created using Python's built-in sqlite3 module.
+
+Foreign key enforcement is enabled to maintain referential integrity between the database tables.
+
+```{python}
+# Define the database location
+database_path = Path("database/ai_adoption.db")
+
+# Ensure the database directory exists
+database_path.parent.mkdir(
+    parents=True,
+    exist_ok=True
+)
+
+# Establish a database connection
+conn = sqlite3.connect(database_path)
+
+# Enable foreign key enforcement
+conn.execute("PRAGMA foreign_keys = ON")
+
+# Create a cursor
+cursor = conn.cursor()
+
+print("Database location:", database_path)
+print("Database connection established successfully.")
+
+print(
+    "Foreign key enforcement:",
+    cursor.execute(
+        "PRAGMA foreign_keys"
+    ).fetchone()[0]
+)
+```
+
+### Creation of Reference Tables
+
+Four reference tables are created to store unique countries, industries, job roles and AI agent types.
+
+Each table contains a primary key and a unique descriptive attribute to prevent duplicate categories.
+
+```{python}
+# Create the countries table
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS countries (
+    country_id INTEGER PRIMARY KEY,
+    country_name TEXT NOT NULL UNIQUE
+)
+""")
+
+# Create the industries table
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS industries (
+    industry_id INTEGER PRIMARY KEY,
+    industry_name TEXT NOT NULL UNIQUE
+)
+""")
+
+# Create the job roles table
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS job_roles (
+    role_id INTEGER PRIMARY KEY,
+    role_name TEXT NOT NULL UNIQUE
+)
+""")
+
+# Create the AI agents table
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS ai_agents (
+    agent_id INTEGER PRIMARY KEY,
+    agent_type TEXT NOT NULL UNIQUE
+)
+""")
+
+conn.commit()
+
+print("Four reference tables created successfully.")
+```
+
+### Creation of the Central Adoption Records Table
+
+The central adoption records table stores information about AI adoption, workplace productivity, training, costs and employee experience.
+
+Each observation is uniquely identified by a record ID, while foreign keys establish relationships with the reference tables.
+
+```{python}
+# Create the central adoption records table
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS adoption_records (
+    record_id TEXT PRIMARY KEY NOT NULL,
+    year INTEGER NOT NULL,
+    country_id INTEGER NOT NULL,
+    industry_id INTEGER NOT NULL,
+    company_size TEXT NOT NULL,
+    role_id INTEGER NOT NULL,
+    age_group TEXT,
+    ai_agent_usage TEXT NOT NULL,
+    agent_id INTEGER NOT NULL,
+    tasks_automated INTEGER,
+    hours_saved_per_week REAL,
+    productivity_change_percent REAL,
+    ai_skill_level TEXT,
+    training_hours REAL,
+    monthly_ai_cost REAL,
+    job_satisfaction REAL,
+    workload_level TEXT NOT NULL,
+    trust_in_ai REAL,
+    human_ai_collaboration TEXT NOT NULL,
+    error_rate REAL,
+    job_risk_level TEXT NOT NULL,
+    overall_ai_impact TEXT NOT NULL,
+
+    FOREIGN KEY (country_id)
+        REFERENCES countries(country_id),
+
+    FOREIGN KEY (industry_id)
+        REFERENCES industries(industry_id),
+
+    FOREIGN KEY (role_id)
+        REFERENCES job_roles(role_id),
+
+    FOREIGN KEY (agent_id)
+        REFERENCES ai_agents(agent_id),
+
+    CHECK (training_hours >= 0),
+    CHECK (tasks_automated >= 0)
+)
+""")
+
+conn.commit()
+
+print("Central adoption records table created successfully.")
+```
+
+### Populating the Reference Tables
+
+Unique categorical values are extracted from the cleaned dataset and inserted into their corresponding reference tables.
+
+SQLite automatically assigns integer primary keys.
+
+```{python}
+# Extract unique reference values
+countries = sorted(
+    df_clean["Country"].dropna().unique()
+)
+
+industries = sorted(
+    df_clean["Industry"].dropna().unique()
+)
+
+job_roles = sorted(
+    df_clean["Job_Role"].dropna().unique()
+)
+
+ai_agents = sorted(
+    df_clean["AI_Agent_Type"].dropna().unique()
+)
+
+# Insert countries
+cursor.executemany("""
+INSERT INTO countries (country_name)
+VALUES (?)
+ON CONFLICT(country_name) DO NOTHING
+""", [(country,) for country in countries])
+
+# Insert industries
+cursor.executemany("""
+INSERT INTO industries (industry_name)
+VALUES (?)
+ON CONFLICT(industry_name) DO NOTHING
+""", [(industry,) for industry in industries])
+
+# Insert job roles
+cursor.executemany("""
+INSERT INTO job_roles (role_name)
+VALUES (?)
+ON CONFLICT(role_name) DO NOTHING
+""", [(role,) for role in job_roles])
+
+# Insert AI agents
+cursor.executemany("""
+INSERT INTO ai_agents (agent_type)
+VALUES (?)
+ON CONFLICT(agent_type) DO NOTHING
+""", [(agent,) for agent in ai_agents])
+
+conn.commit()
+
+print("Reference tables populated successfully.")
+```
+
+### Validation of Reference Tables
+
+```{python}
+# Define expected counts
+reference_counts = {
+    "countries": len(countries),
+    "industries": len(industries),
+    "job_roles": len(job_roles),
+    "ai_agents": len(ai_agents)
+}
+
+validation_results = []
+
+# Compare expected and actual table counts
+for table, expected in reference_counts.items():
+
+    actual = cursor.execute(
+        f"SELECT COUNT(*) FROM {table}"
+    ).fetchone()[0]
+
+    validation_results.append({
+        "Table": table,
+        "Expected Records": expected,
+        "Actual Records": actual,
+        "Status": "Passed" if expected == actual else "Failed"
+    })
+
+pd.DataFrame(validation_results)
+```
+
+### Foreign Key Mapping and Data Transformation
+
+The primary keys generated in the reference tables are retrieved from the SQLite database.
+
+The corresponding categorical attributes in the cleaned dataset are replaced with foreign key identifiers.
+
+```{python}
+# Retrieve reference IDs
+country_mapping = dict(cursor.execute("""
+SELECT country_name, country_id
+FROM countries
+""").fetchall())
+
+industry_mapping = dict(cursor.execute("""
+SELECT industry_name, industry_id
+FROM industries
+""").fetchall())
+
+role_mapping = dict(cursor.execute("""
+SELECT role_name, role_id
+FROM job_roles
+""").fetchall())
+
+agent_mapping = dict(cursor.execute("""
+SELECT agent_type, agent_id
+FROM ai_agents
+""").fetchall())
+
+# Create a separate DataFrame
+df_database = df_clean.copy()
+
+# Map categories to foreign keys
+df_database["Country"] = (
+    df_database["Country"].map(country_mapping)
+)
+
+df_database["Industry"] = (
+    df_database["Industry"].map(industry_mapping)
+)
+
+df_database["Job_Role"] = (
+    df_database["Job_Role"].map(role_mapping)
+)
+
+df_database["AI_Agent_Type"] = (
+    df_database["AI_Agent_Type"].map(agent_mapping)
+)
+
+# Rename reference columns
+df_database = df_database.rename(columns={
+    "Country": "country_id",
+    "Industry": "industry_id",
+    "Job_Role": "role_id",
+    "AI_Agent_Type": "agent_id"
+})
+
+# Standardize column names
+df_database.columns = df_database.columns.str.lower()
+
+df_database.head()
+```
+
+### Validation of Foreign Key Mapping
+
+```{python}
+# Define foreign key columns
+foreign_key_columns = [
+    "country_id",
+    "industry_id",
+    "role_id",
+    "agent_id"
+]
+
+# Identify missing foreign keys
+missing_keys = (
+    df_database[foreign_key_columns].isna().sum()
+)
+
+print("Missing foreign keys:")
+print(missing_keys)
+
+# Verify successful mapping
+assert missing_keys.sum() == 0
+assert df_database.shape == df_clean.shape
+
+# Convert foreign keys to integers
+df_database[foreign_key_columns] = (
+    df_database[foreign_key_columns].astype(int)
+)
+
+# Convert task counts to nullable integers
+df_database["tasks_automated"] = (
+    df_database["tasks_automated"].astype("Int64")
+)
+
+print("\nDatabase records:", len(df_database))
+print("Database columns:", df_database.shape[1])
+print("Foreign key mapping completed successfully.")
+```
+
+### Loading Adoption Records into SQLite
+
+The transformed dataset is inserted into the central adoption records table using parameterized SQL statements.
+
+Missing values are stored as SQL NULL values.
+
+The central table is refreshed within a transaction so that repeated execution of the project does not create duplicate observations.
+
+```{python}
+# Convert missing values to Python None
+database_records = df_database.astype(object).where(
+    pd.notna(df_database),
+    None
+)
+
+# Define insertion columns and placeholders
+column_names = ", ".join(database_records.columns)
+
+placeholders = ", ".join(
+    ["?"] * len(database_records.columns)
+)
+
+# Prepare insertion statement
+insert_query = f"""
+INSERT INTO adoption_records ({column_names})
+VALUES ({placeholders})
+"""
+
+# Prepare database records
+records = list(
+    database_records.itertuples(
+        index=False,
+        name=None
+    )
+)
+
+# Refresh the generated table within a transaction
+with conn:
+
+    cursor.execute("DELETE FROM adoption_records")
+
+    cursor.executemany(
+        insert_query,
+        records
+    )
+
+print("Adoption records loaded successfully.")
+
+# Verify the number of inserted records
+record_count = cursor.execute("""
+SELECT COUNT(*) FROM adoption_records
+""").fetchone()[0]
+
+print(
+    "Total records in adoption_records:",
+    record_count
+)
+```
+
+### Database Integrity Validation
+
+```{python}
+# Define expected record counts
+expected_counts = {
+    "countries": len(countries),
+    "industries": len(industries),
+    "job_roles": len(job_roles),
+    "ai_agents": len(ai_agents),
+    "adoption_records": len(df_clean)
+}
+
+database_summary = []
+
+# Validate each table
+for table, expected in expected_counts.items():
+
+    actual = cursor.execute(
+        f"SELECT COUNT(*) FROM {table}"
+    ).fetchone()[0]
+
+    database_summary.append({
+        "Table": table,
+        "Expected Records": expected,
+        "Actual Records": actual,
+        "Status": "Passed" if expected == actual else "Failed"
+    })
+
+pd.DataFrame(database_summary)
+```
+
+```{python}
+# Check foreign key violations
+foreign_key_violations = cursor.execute(
+    "PRAGMA foreign_key_check"
+).fetchall()
+
+# Check overall database integrity
+integrity_status = cursor.execute(
+    "PRAGMA integrity_check"
+).fetchone()[0]
+
+print(
+    "Foreign key violations:",
+    len(foreign_key_violations)
+)
+
+print("Database integrity:", integrity_status)
+
+# Verify integrity
+assert len(foreign_key_violations) == 0
+assert integrity_status == "ok"
+assert record_count == len(df_clean)
+```
+
+The completed relational database contains five tables and 578 rows in total, including 523 adoption records.
+
+## CRUD Operations
+
+CRUD stands for Create, Read, Update and Delete.
+
+These operations represent the fundamental functionality of a database management system.
+
+A temporary test record is used to demonstrate these operations without permanently modifying the original dataset.
+
+### Implementation and Testing of CRUD Operations
+
+```{python}
+# Define a unique test identifier
+test_id = "TEST-CRUD-001"
+
+# Record the initial database size
+initial_count = cursor.execute(
+    "SELECT COUNT(*) FROM adoption_records"
+).fetchone()[0]
+
+# Prepare a temporary record
+test_record = database_records.iloc[0].copy()
+
+test_record["record_id"] = test_id
+test_record["training_hours"] = 10.0
+
+# Perform CRUD operations within a transaction
+with conn:
+
+    # CREATE
+    cursor.execute(
+        insert_query,
+        tuple(test_record)
+    )
+
+    print("CREATE: Test record inserted successfully.")
+
+    # READ
+    cursor.execute("""
+    SELECT record_id, training_hours
+    FROM adoption_records
+    WHERE record_id = ?
+    """, (test_id,))
+
+    created_record = cursor.fetchone()
+
+    print("READ:", created_record)
+
+    assert created_record == (test_id, 10.0)
+
+    # UPDATE
+    cursor.execute("""
+    UPDATE adoption_records
+    SET training_hours = ?
+    WHERE record_id = ?
+    """, (20.0, test_id))
+
+    # Verify updated value
+    cursor.execute("""
+    SELECT record_id, training_hours
+    FROM adoption_records
+    WHERE record_id = ?
+    """, (test_id,))
+
+    updated_record = cursor.fetchone()
+
+    print("UPDATE:", updated_record)
+
+    assert updated_record == (test_id, 20.0)
+
+    # DELETE
+    cursor.execute("""
+    DELETE FROM adoption_records
+    WHERE record_id = ?
+    """, (test_id,))
+
+    # Verify deletion
+    remaining_test_records = cursor.execute("""
+    SELECT COUNT(*)
+    FROM adoption_records
+    WHERE record_id = ?
+    """, (test_id,)).fetchone()[0]
+
+    assert remaining_test_records == 0
+
+    print("DELETE: Test record removed successfully.")
+
+    # Verify preservation of original database size
+    final_count = cursor.execute(
+        "SELECT COUNT(*) FROM adoption_records"
+    ).fetchone()[0]
+
+    assert initial_count == final_count
+
+print("\nInitial database records:", initial_count)
+print("Final database records:", final_count)
+
+print("All CRUD operations passed successfully.")
+```
+
+## Data Retrieval and Analytical SQL Queries
+
+SQL queries are used to retrieve, filter and aggregate information from the relational database.
+
+The following queries demonstrate how the database can support the analysis of AI adoption and workplace productivity.
+
+### Filtering Records by Country and AI Usage
+
+This query retrieves observations from Germany with high or very high AI agent usage.
+
+```{python}
+filter_query = """
+SELECT
+    a.record_id,
+    a.year,
+    c.country_name,
+    i.industry_name,
+    r.role_name,
+    ag.agent_type,
+    a.ai_agent_usage,
+    a.hours_saved_per_week,
+    a.productivity_change_percent
+
+FROM adoption_records AS a
+
+JOIN countries AS c
+    ON a.country_id = c.country_id
+
+JOIN industries AS i
+    ON a.industry_id = i.industry_id
+
+JOIN job_roles AS r
+    ON a.role_id = r.role_id
+
+JOIN ai_agents AS ag
+    ON a.agent_id = ag.agent_id
+
+WHERE c.country_name = ?
+    AND a.ai_agent_usage IN (?, ?)
+
+ORDER BY a.year, a.record_id
+"""
+
+filtered_records = pd.read_sql_query(
+    filter_query,
+    conn,
+    params=("Germany", "High", "Very High")
+)
+
+print("Matching records:", len(filtered_records))
+
+filtered_records.head(10)
+```
+
+### AI Agent Usage Across Industries
+
+This query compares the proportion of observations reporting high or very high AI agent usage across industries.
+
+```{python}
+industry_query = """
+SELECT
+    i.industry_name,
+
+    COUNT(*) AS total_records,
+
+    SUM(
+        CASE
+            WHEN a.ai_agent_usage IN ('High', 'Very High')
+            THEN 1
+            ELSE 0
+        END
+    ) AS high_usage_records,
+
+    ROUND(
+        100.0 * SUM(
+            CASE
+                WHEN a.ai_agent_usage IN ('High', 'Very High')
+                THEN 1
+                ELSE 0
+            END
+        ) / COUNT(*),
+        2
+    ) AS high_usage_percentage
+
+FROM adoption_records AS a
+
+JOIN industries AS i
+    ON a.industry_id = i.industry_id
+
+GROUP BY i.industry_id, i.industry_name
+
+ORDER BY high_usage_percentage DESC
+"""
+
+industry_analysis = pd.read_sql_query(
+    industry_query,
+    conn
+)
+
+industry_analysis
+```
+
+### Time Savings by AI Agent Type
+
+This query compares average weekly time savings and average productivity changes across AI agent types.
+
+The number of available measurements is also included.
+
+```{python}
+agent_query = """
+SELECT
+    ag.agent_type,
+
+    COUNT(*) AS total_records,
+
+    COUNT(a.hours_saved_per_week)
+        AS valid_time_records,
+
+    ROUND(AVG(a.hours_saved_per_week), 2)
+        AS average_hours_saved,
+
+    COUNT(a.productivity_change_percent)
+        AS valid_productivity_records,
+
+    ROUND(AVG(a.productivity_change_percent), 2)
+        AS average_productivity_change
+
+FROM adoption_records AS a
+
+JOIN ai_agents AS ag
+    ON a.agent_id = ag.agent_id
+
+GROUP BY ag.agent_id, ag.agent_type
+
+ORDER BY average_hours_saved DESC
+"""
+
+agent_analysis = pd.read_sql_query(
+    agent_query,
+    conn
+)
+
+agent_analysis
+```
+
+### Productivity Change Across Job Roles
+
+This query examines average productivity changes, weekly time savings and automated tasks across different job roles.
+
+```{python}
+role_query = """
+SELECT
+    r.role_name,
+
+    COUNT(*) AS total_records,
+
+    COUNT(a.productivity_change_percent)
+        AS valid_productivity_records,
+
+    ROUND(AVG(a.productivity_change_percent), 2)
+        AS average_productivity_change,
+
+    ROUND(AVG(a.hours_saved_per_week), 2)
+        AS average_hours_saved,
+
+    ROUND(AVG(a.tasks_automated), 2)
+        AS average_tasks_automated
+
+FROM adoption_records AS a
+
+JOIN job_roles AS r
+    ON a.role_id = r.role_id
+
+GROUP BY r.role_id, r.role_name
+
+ORDER BY average_productivity_change DESC
+"""
+
+role_analysis = pd.read_sql_query(
+    role_query,
+    conn
+)
+
+role_analysis
+```
+
+### Interpretation of SQL Query Results
+
+The country-based filtering query identified 14 observations from Germany reporting high or very high AI agent usage.
+
+The industry analysis showed that Technology had the highest proportion of high or very high AI usage at 62.26%, followed by Telecommunications at 60.61% and Finance & Banking at 53.73%.
+
+Multi-Agent Systems recorded the highest average weekly time savings of 11.43 hours and an average productivity change of 16.83%.
+
+Data Processing Agents followed with average weekly time savings of 8.11 hours.
+
+Among job roles with multiple observations, Data Analysts recorded the highest average productivity change of 15.34%, followed by Software Engineers at 13.51% and Financial Analysts at 13.22%.
+
+Although Software Developers recorded a productivity change of 30.70%, this category contains only one observation and cannot support a reliable group-level conclusion.
+
+These findings demonstrate the analytical capabilities of the database. However, they represent patterns within a synthetic dataset rather than verified real-world outcomes.
+
+## Database Performance and Query Optimization
+
+### Creation of Database Indexes
+
+Indexes are created on frequently accessed foreign keys and filtering attributes to support efficient data retrieval and joins.
+
+```{python}
+# Composite index for country and AI usage
+cursor.execute("""
+CREATE INDEX IF NOT EXISTS idx_country_usage
+ON adoption_records(country_id, ai_agent_usage)
+""")
+
+# Index for industry
+cursor.execute("""
+CREATE INDEX IF NOT EXISTS idx_industry
+ON adoption_records(industry_id)
+""")
+
+# Index for job role
+cursor.execute("""
+CREATE INDEX IF NOT EXISTS idx_role
+ON adoption_records(role_id)
+""")
+
+# Index for AI agent
+cursor.execute("""
+CREATE INDEX IF NOT EXISTS idx_agent
+ON adoption_records(agent_id)
+""")
+
+conn.commit()
+
+print("Database indexes created successfully.")
+```
+
+### Evaluation of Query Execution Plans
+
+SQLite's EXPLAIN QUERY PLAN command is used to compare a full table scan with an indexed search.
+
+```{python}
+# Retrieve the ID for Germany
+germany_id = country_mapping["Germany"]
+
+# Query execution plan without an index
+without_index = cursor.execute("""
+EXPLAIN QUERY PLAN
+
+SELECT *
+FROM adoption_records NOT INDEXED
+
+WHERE country_id = ?
+AND ai_agent_usage = ?
+""", (germany_id, "High")).fetchall()
+
+# Query execution plan with indexes available
+with_index = cursor.execute("""
+EXPLAIN QUERY PLAN
+
+SELECT *
+FROM adoption_records
+
+WHERE country_id = ?
+AND ai_agent_usage = ?
+""", (germany_id, "High")).fetchall()
+
+# Display comparison
+pd.DataFrame({
+    "Without Index": [
+        "; ".join(row[3] for row in without_index)
+    ],
+
+    "With Index": [
+        "; ".join(row[3] for row in with_index)
+    ]
+})
+```
+
+### Performance Evaluation
+
+The query execution plan demonstrated that SQLite performed a full table scan when index usage was disabled.
+
+When indexes were available, SQLite used an indexed search to retrieve matching observations.
+
+This demonstrates how indexing can support efficient data retrieval.
+
+However, due to the relatively small dataset of 523 observations, substantial performance improvements cannot be established without execution-time measurements.
+
+Indexes also require additional storage and maintenance during write operations.
+
+### Limitations
+
+- The dataset is synthetic and may not represent actual workplace conditions.
+- Missing measurements reduce the number of observations available for certain analyses.
+- Some industry and job role categories contain very few observations, limiting meaningful comparisons.
+- Unconfirmed rating scale definitions limit the interpretation of some numerical attributes.
+- SQLite is less suitable for applications involving many simultaneous database writers.
+
+### Potential Improvements
+
+- Integrate larger and verified real-world datasets.
+- Implement additional validation rules based on confirmed measurement definitions.
+- Evaluate database performance using larger datasets and execution-time benchmarks.
+- Develop an interactive interface for querying and visualizing database information.
+
+### Conclusion
+
+A relational SQLite database was successfully designed and implemented using Python.
+
+The original dataset was organized into five related tables containing 578 rows in total, including 523 adoption records.
+
+Database integrity checks confirmed that all observations were successfully transferred without foreign key violations.
+
+CRUD operations, analytical SQL queries and database indexing demonstrated the functionality of the implemented database management system.
+
+# Part 2: Object-Oriented Programming and Data Structures
+
+## Introduction
+
+This part demonstrates object-oriented programming through the implementation of a parent data structure class and two inherited classes: Stack and Queue.
+
+Python lists are used as the underlying storage structure.
+
+Inheritance allows common functionality to be reused while each child class implements its own specific operations.
+
+## Implementation of the Parent Class
+
+The DataStructure class provides common methods for checking whether a data structure is empty, identifying its size, displaying its contents and removing all elements.
+
+```{python}
+class DataStructure:
+
+    # Initialize an independent empty list
+    def __init__(self):
+        self.items = []
+
+    # Check whether the data structure is empty
+    def is_empty(self):
+        return len(self.items) == 0
+
+    # Return the number of elements
+    def size(self):
+        return len(self.items)
+
+    # Return a copy of the stored elements
+    def display(self):
+        return self.items.copy()
+
+    # Remove all elements
+    def clear(self):
+        self.items.clear()
+```
+
+### Testing the Parent Class
+
+```{python}
+# Create a DataStructure object
+structure = DataStructure()
+
+# Test the initial state
+print("Is empty:", structure.is_empty())
+print("Size:", structure.size())
+print("Contents:", structure.display())
+
+# Verify independent storage
+second_structure = DataStructure()
+
+assert structure.items is not second_structure.items
+
+print("Independent storage test: Passed")
+```
+
+## Implementation of the Stack Class
+
+A Stack is a linear data structure that follows the Last In, First Out (LIFO) principle.
+
+The Stack class inherits common methods from the DataStructure parent class and implements three additional methods: push, pop and peek.
+
+```{python}
+class Stack(DataStructure):
+
+    # Add an element to the top
+    def push(self, item):
+        self.items.append(item)
+
+    # Remove and return the top element
+    def pop(self):
+
+        if self.is_empty():
+            return None
+
+        return self.items.pop()
+
+    # Return the top element without removing it
+    def peek(self):
+
+        if self.is_empty():
+            return None
+
+        return self.items[-1]
+```
+
+### Testing Stack Operations
+
+The Stack implementation is tested using ten elements to verify LIFO behavior, inherited methods and empty-stack handling.
+
+```{python}
+# Create a Stack object
+stack = Stack()
+
+# Verify empty-stack conditions
+assert stack.is_empty()
+assert stack.size() == 0
+assert stack.pop() is None
+assert stack.peek() is None
+
+print("Empty stack tests: Passed")
+
+# Push ten elements
+for number in range(1, 11):
+    stack.push(number)
+
+print("\nStack contents:", stack.display())
+print("Stack size:", stack.size())
+print("Is empty:", stack.is_empty())
+
+assert stack.size() == 10
+assert not stack.is_empty()
+
+assert stack.display() == list(range(1, 11))
+
+# Verify peek
+print("\nTop element:", stack.peek())
+
+assert stack.peek() == 10
+assert stack.size() == 10
+
+# Verify LIFO behavior
+removed_elements = []
+
+while not stack.is_empty():
+    removed_elements.append(stack.pop())
+
+print("Removal order:", removed_elements)
+
+assert removed_elements == list(range(10, 0, -1))
+
+assert stack.is_empty()
+
+# Verify inherited clear method
+stack.push(100)
+stack.push(200)
+
+stack.clear()
+
+assert stack.is_empty()
+assert stack.size() == 0
+assert stack.display() == []
+assert stack.pop() is None
+assert stack.peek() is None
+
+print("\nStack after clearing:", stack.display())
+
+print("All Stack tests passed successfully.")
+```
+
+## Implementation of the Queue Class
+
+A Queue is a linear data structure that follows the First In, First Out (FIFO) principle.
+
+The Queue class inherits common methods from the DataStructure parent class and implements three additional methods: enqueue, dequeue and peek.
+
+```{python}
+class Queue(DataStructure):
+
+    # Add an element to the rear
+    def enqueue(self, item):
+        self.items.append(item)
+
+    # Remove and return the first element
+    def dequeue(self):
+
+        if self.is_empty():
+            return None
+
+        return self.items.pop(0)
+
+    # Return the first element without removing it
+    def peek(self):
+
+        if self.is_empty():
+            return None
+
+        return self.items[0]
+```
+
+### Testing Queue Operations
+
+The Queue implementation is tested using ten elements to verify FIFO behavior, inherited methods and empty-queue handling.
+
+```{python}
+# Create a Queue object
+queue = Queue()
+
+# Verify empty-queue conditions
+assert queue.is_empty()
+assert queue.size() == 0
+assert queue.dequeue() is None
+assert queue.peek() is None
+
+print("Empty queue tests: Passed")
+
+# Add ten elements
+for number in range(1, 11):
+    queue.enqueue(number)
+
+print("\nQueue contents:", queue.display())
+print("Queue size:", queue.size())
+print("Is empty:", queue.is_empty())
+
+assert queue.size() == 10
+assert not queue.is_empty()
+
+assert queue.display() == list(range(1, 11))
+
+# Verify peek
+print("\nFront element:", queue.peek())
+
+assert queue.peek() == 1
+assert queue.size() == 10
+
+# Verify FIFO behavior
+removed_elements = []
+
+while not queue.is_empty():
+    removed_elements.append(queue.dequeue())
+
+print("Removal order:", removed_elements)
+
+assert removed_elements == list(range(1, 11))
+
+assert queue.is_empty()
+
+# Verify inherited clear method
+queue.enqueue(100)
+queue.enqueue(200)
+
+queue.clear()
+
+assert queue.is_empty()
+assert queue.size() == 0
+assert queue.display() == []
+assert queue.dequeue() is None
+assert queue.peek() is None
+
+print("\nQueue after clearing:", queue.display())
+
+print("All Queue tests passed successfully.")
+```
+
+## Verification of Inheritance and Code Reusability
+
+Inheritance allows the Stack and Queue classes to reuse common functionality defined in the DataStructure parent class.
+
+Each object maintains its own independent list, preventing unintended interactions between different instances.
+
+```{python}
+# Verify inheritance relationships
+assert issubclass(Stack, DataStructure)
+assert issubclass(Queue, DataStructure)
+
+print("Stack inheritance: Passed")
+print("Queue inheritance: Passed")
+
+# Create independent objects
+stack_test = Stack()
+queue_test = Queue()
+
+# Add different elements
+stack_test.push(100)
+queue_test.enqueue(200)
+
+# Verify independent storage
+assert stack_test.display() == [100]
+assert queue_test.display() == [200]
+
+assert stack_test.items is not queue_test.items
+
+# Clear only the Stack
+stack_test.clear()
+
+# Verify Queue remains unchanged
+assert stack_test.is_empty()
+assert queue_test.display() == [200]
+
+print("Stack contents:", stack_test.display())
+print("Queue contents:", queue_test.display())
+
+print("Independent storage test: Passed")
+```
+
+## Time Complexity Analysis
+
+Time complexity describes how the computational requirements of an operation change as the number of stored elements increases.
+
+The implemented Stack and Queue use Python lists as their underlying storage structure.
+
+Their time complexities are compared with a node-based linked list implementation.
+
+| Operation | Python List | Linked List |
+|---|---|---|
+| Stack push | O(1) amortized | O(1) |
+| Stack pop | O(1) amortized | O(1) |
+| Stack peek | O(1) | O(1) |
+| Queue enqueue | O(1) amortized | O(1) |
+| Queue dequeue | O(n) | O(1) |
+| Queue peek | O(1) | O(1) |
+| is_empty | O(1) | O(1) |
+| size | O(1) | O(1) |
+| display | O(n) | O(n) |
+| clear | O(n) | O(n) |
+
+The linked list comparison assumes that Stack operations are performed at the head of the list, while Queue operations maintain both head and tail references.
+
+A stored element count is maintained for constant-time size retrieval.
+
+Stack operations are efficient with Python lists because elements are inserted and removed at the end of the list.
+
+However, the Queue dequeue operation uses pop(0), which requires the remaining elements to shift their positions. Consequently, its time complexity is O(n).
+
+A node-based linked list can improve queue removal efficiency by updating the head reference without shifting the remaining elements.
+
+Python lists provide a simple implementation suitable for the current assignment, while a linked list may be more appropriate for applications requiring frequent queue insertions and removals.
+
+## Conclusion
+
+The DataStructure, Stack and Queue classes were successfully implemented using object-oriented programming principles.
+
+Inheritance enabled the reuse of common methods, while Stack and Queue demonstrated LIFO and FIFO behavior, respectively.
+
+Testing with ten elements, empty-structure conditions and independent object instances confirmed the functionality of both implementations.
+
+The time complexity comparison also identified the performance limitation of list-based queue removal.
+
+# Part 3: Numerical Analysis and Visualization
+
+## Introduction
+
+This part examines AI adoption and workplace productivity using NumPy for numerical analysis and Matplotlib for data visualization [6, 7].
+
+The data is retrieved directly from the relational SQLite database implemented in Part 1.
+
+## Data Retrieval from the SQLite Database
+
+SQL joins are used to reconstruct the analytical dataset by combining adoption records with their corresponding reference information.
+
+```{python}
+# Retrieve the analytical dataset from SQLite
+analysis_query = """
+SELECT
+    a.record_id,
+    a.year,
+    c.country_name AS country,
+    i.industry_name AS industry,
+    a.company_size,
+    r.role_name AS job_role,
+    a.age_group,
+    a.ai_agent_usage,
+    ag.agent_type AS ai_agent_type,
+    a.tasks_automated,
+    a.hours_saved_per_week,
+    a.productivity_change_percent,
+    a.ai_skill_level,
+    a.training_hours,
+    a.monthly_ai_cost,
+    a.job_satisfaction,
+    a.workload_level,
+    a.trust_in_ai,
+    a.human_ai_collaboration,
+    a.error_rate,
+    a.job_risk_level,
+    a.overall_ai_impact
+
+FROM adoption_records AS a
+
+JOIN countries AS c
+    ON a.country_id = c.country_id
+
+JOIN industries AS i
+    ON a.industry_id = i.industry_id
+
+JOIN job_roles AS r
+    ON a.role_id = r.role_id
+
+JOIN ai_agents AS ag
+    ON a.agent_id = ag.agent_id
+
+ORDER BY a.record_id
+"""
+
+# Load SQL results into a DataFrame
+df_analysis = pd.read_sql_query(
+    analysis_query,
+    conn
+)
+
+# Verify retrieved data
+print("Retrieved records:", df_analysis.shape[0])
+print("Retrieved columns:", df_analysis.shape[1])
+
+print(
+    "Missing values:",
+    df_analysis.isna().sum().sum()
+)
+
+assert df_analysis.shape == df_clean.shape
+
+assert df_analysis["record_id"].is_unique
+
+assert (
+    df_analysis.isna().sum().sum()
+    == df_clean.isna().sum().sum()
+)
+
+df_analysis.head()
+```
+
+## Numerical Analysis Using NumPy
+
+### Analysis 1: Descriptive Statistics of Workplace Productivity
+
+Descriptive statistics are calculated to examine central tendency and variability across key workplace productivity indicators.
+
+NumPy functions that ignore missing values are used to preserve available observations without artificial imputation.
+
+```{python}
+# Select numerical productivity indicators
+productivity_metrics = [
+    "tasks_automated",
+    "hours_saved_per_week",
+    "productivity_change_percent"
+]
+
+statistics_results = []
+
+# Calculate descriptive statistics
+for metric in productivity_metrics:
+
+    values = df_analysis[metric].to_numpy(dtype=float)
+
+    statistics_results.append({
+        "Metric": metric,
+        "Valid Records": int(np.sum(~np.isnan(values))),
+        "Mean": np.nanmean(values),
+        "Median": np.nanmedian(values),
+        "Standard Deviation": np.nanstd(values, ddof=1),
+        "Minimum": np.nanmin(values),
+        "Maximum": np.nanmax(values)
+    })
+
+# Display results
+productivity_statistics = pd.DataFrame(
+    statistics_results
+)
+
+productivity_statistics.round(2)
+```
+
+The descriptive statistics show an average of 33.17 automated tasks, 6.88 hours saved per week and an average productivity change of 10.26%.
+
+However, the median values are lower than the corresponding means, suggesting that higher observations may influence the averages.
+
+Productivity changes range from -41.5% to 128.3%, indicating substantial variability in recorded outcomes.
+
+### Analysis 2: Productivity Change Across AI Usage Levels
+
+This analysis compares workplace productivity changes across different levels of AI agent usage.
+
+NumPy is used to calculate the mean, median and standard deviation of productivity changes for each usage category.
+
+```{python}
+# Define AI usage levels
+usage_levels = [
+    "No Usage",
+    "Low",
+    "Moderate",
+    "High",
+    "Very High"
+]
+
+usage_results = []
+
+# Analyze each usage category
+for level in usage_levels:
+
+    values = df_analysis.loc[
+        df_analysis["ai_agent_usage"] == level,
+        "productivity_change_percent"
+    ].to_numpy(dtype=float)
+
+    # Exclude missing measurements
+    valid_values = values[~np.isnan(values)]
+
+    usage_results.append({
+        "AI Usage Level": level,
+        "Total Records": len(values),
+        "Valid Records": len(valid_values),
+        "Mean Productivity Change (%)": np.mean(valid_values),
+        "Median Productivity Change (%)": np.median(valid_values),
+        "Standard Deviation": np.std(valid_values, ddof=1)
+    })
+
+# Display results
+usage_productivity = pd.DataFrame(usage_results)
+
+usage_productivity.round(2)
+```
+
+The average productivity change increases consistently across the recorded AI usage levels.
+
+Observations reporting very high AI usage recorded an average productivity change of 23.03%, compared with 0.18% for observations reporting no AI usage.
+
+### Analysis 3: Correlation Between Productivity Indicators
+
+Pearson correlation is calculated using NumPy to examine linear relationships between recorded productivity change and selected workplace indicators.
+
+Only observations containing valid values for both variables are included in each correlation calculation.
+
+```{python}
+# Define correlation variables
+correlation_variables = [
+    "training_hours",
+    "hours_saved_per_week",
+    "tasks_automated"
+]
+
+correlation_results = []
+
+# Calculate Pearson correlation
+for variable in correlation_variables:
+
+    x = df_analysis[variable].to_numpy(dtype=float)
+
+    y = df_analysis[
+        "productivity_change_percent"
+    ].to_numpy(dtype=float)
+
+    # Identify valid observation pairs
+    valid_mask = np.isfinite(x) & np.isfinite(y)
+
+    correlation = np.corrcoef(
+        x[valid_mask],
+        y[valid_mask]
+    )[0, 1]
+
+    correlation_results.append({
+        "Variable": variable,
+        "Compared With": "Productivity Change (%)",
+        "Valid Observations": int(np.sum(valid_mask)),
+        "Pearson Correlation": correlation
+    })
+
+# Display results
+correlation_analysis = pd.DataFrame(
+    correlation_results
+)
+
+correlation_analysis.round(3)
+```
+
+### Interpretation of Numerical Analysis
+
+Weekly hours saved had the strongest positive relationship with productivity change (r = 0.563), followed by automated tasks (r = 0.463).
+
+Training hours demonstrated a weaker positive relationship (r = 0.226).
+
+These findings suggest that time savings and task automation are more strongly associated with recorded productivity changes than training hours within this dataset.
+
+However, the results are descriptive associations derived from synthetic data and do not establish causal relationships.
+
+## Data Visualization Using Matplotlib
+
+Matplotlib is used to visualize the numerical and analytical findings.
+
+A consistent color palette, readable labels and appropriate measurement units are applied to improve the clarity of the visualizations.
+
+```{python}
+# Create the output directory
+figure_dir = Path("outputs/figures")
+figure_dir.mkdir(parents=True, exist_ok=True)
+
+# Define the color palette
+primary_color = "#176B87"
+secondary_color = "#64CCC5"
+accent_color = "#E3A008"
+neutral_color = "#94A3B8"
+
+# Configure plot styling
+plt.rcParams.update({
+    "font.family": "DejaVu Sans",
+    "font.size": 11,
+    "axes.titlesize": 15,
+    "axes.labelsize": 11,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "figure.facecolor": "white",
+    "axes.facecolor": "white",
+    "axes.titleweight": "bold"
+})
+```
+
+### Visualization 1: Time Savings Across AI Agent Types
+
+A horizontal bar chart compares the average weekly time savings associated with different AI agent types.
+
+```{python}
+#| label: fig-agent-time-savings
+#| fig-cap: "Average weekly time savings by AI agent type."
+#| fig-width: 9
+#| fig-height: 6
+
+# Arrange values
+plot_data = agent_analysis.sort_values(
+    "average_hours_saved"
+)
+
+# Include valid sample sizes in labels
+labels = (
+    plot_data["agent_type"]
+    + " (n="
+    + plot_data["valid_time_records"].astype(str)
+    + ")"
+)
+
+# Highlight the largest value
+colors = [
+    primary_color
+    if value == plot_data["average_hours_saved"].max()
+    else neutral_color
+
+    for value in plot_data["average_hours_saved"]
+]
+
+# Create horizontal bar chart
+fig, ax = plt.subplots(figsize=(9, 6))
+
+bars = ax.barh(
+    labels,
+    plot_data["average_hours_saved"],
+    color=colors,
+    height=0.65
+)
+
+# Display exact values
+ax.bar_label(
+    bars,
+    fmt="%.2f",
+    padding=5
+)
+
+ax.set_title(
+    "Multi-Agent Systems record the highest time savings",
+    loc="left",
+    pad=15
+)
+
+ax.set_xlabel("Average hours saved per week")
+
+ax.set_xlim(
+    0,
+    plot_data["average_hours_saved"].max() * 1.15
+)
+
+ax.grid(axis="x", alpha=0.2)
+
+ax.set_axisbelow(True)
+
+plt.tight_layout()
+
+# Save the visualization
+fig.savefig(
+    figure_dir / "01_agent_time_savings.png",
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.show()
+```
+
+The results show that Multi-Agent Systems recorded the highest average weekly time savings of 11.43 hours, followed by Data Processing Agents at 8.11 hours.
+
+The number of valid observations is displayed to support comparison across categories.
+
+### Visualization 2: Productivity Change Across AI Usage Levels
+
+A box plot compares the distribution of productivity changes across AI usage categories, highlighting differences in central tendency, variability and potential outliers.
+
+```{python}
+#| label: fig-usage-productivity
+#| fig-cap: "Distribution of productivity changes across AI usage levels."
+#| fig-width: 9
+#| fig-height: 5.5
+
+# Prepare productivity values
+boxplot_data = [
+
+    df_analysis.loc[
+        df_analysis["ai_agent_usage"] == level,
+        "productivity_change_percent"
+    ].dropna().to_numpy()
+
+    for level in usage_levels
+]
+
+# Add sample sizes to the labels
+boxplot_labels = [
+    f"{level}\n(n={len(values)})"
+
+    for level, values in zip(
+        usage_levels,
+        boxplot_data
+    )
+]
+
+# Create the box plot
+fig, ax = plt.subplots(figsize=(9, 5.5))
+
+box = ax.boxplot(
+    boxplot_data,
+    patch_artist=True,
+    widths=0.55,
+
+    medianprops={
+        "color": "#17324D",
+        "linewidth": 2
+    },
+
+    flierprops={
+        "marker": "o",
+        "markersize": 4,
+        "markerfacecolor": "none",
+        "markeredgecolor": neutral_color,
+        "alpha": 0.7
+    }
+)
+
+# Sequential color palette
+box_colors = [
+    "#D9E6EC",
+    "#B3D5E2",
+    "#7AB9CE",
+    "#368EAB",
+    "#176B87"
+]
+
+for patch, color in zip(
+    box["boxes"],
+    box_colors
+):
+    patch.set_facecolor(color)
+
+# Add a zero reference line
+ax.axhline(
+    0,
+    color=neutral_color,
+    linestyle="--",
+    linewidth=1
+)
+
+ax.set_xticks(
+    range(1, len(boxplot_labels) + 1),
+    labels=boxplot_labels
+)
+
+ax.set_title(
+    "Productivity distributions vary across AI usage levels",
+    loc="left",
+    pad=15
+)
+
+ax.set_xlabel("AI agent usage level")
+
+ax.set_ylabel("Productivity change (%)")
+
+ax.grid(axis="y", alpha=0.2)
+
+ax.set_axisbelow(True)
+
+plt.tight_layout()
+
+# Save the visualization
+fig.savefig(
+    figure_dir / "02_usage_productivity.png",
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.show()
+```
+
+The median productivity change increases across AI usage categories, from 1.30% for observations reporting no AI usage to 22.60% for very high usage.
+
+However, the distributions also demonstrate variability within the categories.
+
+### Visualization 3: Relationship Between Time Savings and Productivity
+
+A scatter plot examines the relationship between weekly hours saved and recorded productivity changes.
+
+A fitted linear trend line is included to illustrate the direction of the association.
+
+```{python}
+#| label: fig-time-productivity
+#| fig-cap: "Relationship between weekly hours saved and productivity change."
+#| fig-width: 8
+#| fig-height: 5.5
+
+# Extract the two numerical variables
+x = df_analysis[
+    "hours_saved_per_week"
+].to_numpy(dtype=float)
+
+y = df_analysis[
+    "productivity_change_percent"
+].to_numpy(dtype=float)
+
+# Remove incomplete observation pairs
+valid_mask = np.isfinite(x) & np.isfinite(y)
+
+x_valid = x[valid_mask]
+y_valid = y[valid_mask]
+
+# Calculate Pearson correlation
+r = np.corrcoef(
+    x_valid,
+    y_valid
+)[0, 1]
+
+# Calculate the linear trend
+slope, intercept = np.polyfit(
+    x_valid,
+    y_valid,
+    1
+)
+
+x_line = np.linspace(
+    x_valid.min(),
+    x_valid.max(),
+    100
+)
+
+y_line = slope * x_line + intercept
+
+# Create the scatter plot
+fig, ax = plt.subplots(figsize=(8, 5.5))
+
+ax.scatter(
+    x_valid,
+    y_valid,
+    color=primary_color,
+    alpha=0.40,
+    s=28,
+    edgecolors="none",
+    label="Individual observations"
+)
+
+# Plot the fitted trend
+ax.plot(
+    x_line,
+    y_line,
+    color=accent_color,
+    linewidth=2.5,
+    label="Linear trend"
+)
+
+# Add the zero reference line
+ax.axhline(
+    0,
+    linestyle="--",
+    color=neutral_color,
+    linewidth=1
+)
+
+ax.set_title(
+    "Time savings are positively associated with productivity",
+    loc="left",
+    pad=15
+)
+
+ax.set_xlabel("Hours saved per week")
+
+ax.set_ylabel("Productivity change (%)")
+
+# Display correlation and sample size
+ax.text(
+    0.04,
+    0.95,
+    f"Pearson r = {r:.3f}\nn = {len(x_valid)}",
+    transform=ax.transAxes,
+    verticalalignment="top",
+
+    bbox={
+        "facecolor": "white",
+        "edgecolor": "#D1D5DB",
+        "boxstyle": "round,pad=0.5"
+    }
+)
+
+ax.legend(loc="lower right")
+
+ax.grid(alpha=0.2)
+
+ax.set_axisbelow(True)
+
+plt.tight_layout()
+
+# Save the visualization
+fig.savefig(
+    figure_dir / "03_time_productivity.png",
+    dpi=300,
+    bbox_inches="tight"
+)
+
+plt.show()
+```
+
+The scatter plot demonstrates a positive linear association between weekly time savings and productivity change, with a Pearson correlation of 0.563 based on 509 valid observations.
+
+The fitted trend represents a descriptive association and should not be interpreted as evidence of causation.
+
+## Discussion of Analytical Findings
+
+The numerical analysis showed that higher AI usage levels were associated with higher recorded productivity changes.
+
+Observations reporting very high AI usage recorded an average productivity change of 23.03%, compared with 0.18% for observations reporting no AI usage.
+
+Among AI agent categories, Multi-Agent Systems recorded the highest average weekly time savings of 11.43 hours. Data Processing Agents followed with an average of 8.11 hours.
+
+The correlation analysis identified weekly hours saved as the variable most strongly associated with productivity change (r = 0.563), followed by automated tasks (r = 0.463).
+
+Training hours demonstrated a weaker positive relationship (r = 0.226).
+
+These results highlight differences in recorded workplace outcomes across AI usage levels and agent categories.
+
+However, the findings are based on synthetic observations and should not be generalized to real-world workplaces.
+
+# Overall Project Conclusion {.unnumbered}
+
+This project successfully combined relational database management, object-oriented programming and numerical data analysis using Python.
+
+A SQLite database consisting of five related tables was developed from a cleaned dataset containing 523 observations and 22 variables.
+
+Database integrity, foreign key relationships, CRUD operations, analytical SQL queries and indexing were successfully demonstrated.
+
+Object-oriented programming principles were applied through the implementation of a parent DataStructure class and two inherited classes, Stack and Queue.
+
+Both implementations passed functional tests, including LIFO and FIFO behavior, empty-structure handling and independent object storage.
+
+Finally, NumPy and Matplotlib were used to analyze and visualize AI adoption patterns and workplace productivity indicators.
+
+The project demonstrates how structured data management and programming techniques can support reproducible analysis while maintaining data consistency and integrity.
+
+# References {.unnumbered}
+
+1. Kaggle. *AI Agent Adoption and Workplace Productivity (2024–2026).*  
+   <https://www.kaggle.com/datasets/eishatuzzuhra/ai-agent-adoption-and-workplaceproductivity20242026>
+
+2. SQLite. *Appropriate Uses for SQLite.*  
+   <https://www.sqlite.org/whentouse.html>
+
+3. MongoDB. *Data Modeling in MongoDB.*  
+   <https://www.mongodb.com/docs/manual/data-modeling/>
+
+4. Python Software Foundation. *sqlite3 — DB-API 2.0 interface for SQLite databases.*  
+   <https://docs.python.org/3/library/sqlite3.html>
+
+5. SQLite. *SQLite Foreign Key Support.*  
+   <https://www.sqlite.org/foreignkeys.html>
+
+6. NumPy. *Statistics.*  
+   <https://numpy.org/doc/stable/reference/routines.statistics.html>
+
+7. Matplotlib. *Using Matplotlib.*  
+   <https://matplotlib.org/stable/users/index.html>
+
+# Acknowledgment of AI Assistance {.unnumbered}
+
+ChatGPT was used as a supporting tool for technical discussions, clarification of programming concepts, code suggestions, troubleshooting and documentation refinement.
+
+The implementation was executed and tested in my local Python environment. The database operations, analytical results and functional tests were verified during the development process.
+
+I take responsibility for understanding the submitted code, the design decisions, the implementation and the interpretation of the results.

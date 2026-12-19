@@ -1,0 +1,37 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Jupyter temporary files
+.ipynb_checkpoints/
+
+# Kaggle download metadata
+data/.complete/
+
+# Quarto temporary files
+.quarto/
+*_files/
+
+# LaTeX temporary files
+*.aux
+*.log
+*.tex
+*.toc
+*.out
+
+# SQLite temporary files
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Credentials
+.env
+kaggle.json
+
+# Operating system files
+.DS_Store
+Thumbs.db
