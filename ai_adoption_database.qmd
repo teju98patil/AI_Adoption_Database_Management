@@ -15,12 +15,12 @@ format:
     code-tools: true
     embed-resources: true
 
-  pdf:
+  typst:
     toc: true
     toc-depth: 3
     number-sections: true
-    geometry: margin=2.5cm
-    fontsize: 11pt
+    execute:
+      echo: false
 
 execute:
   warning: false
@@ -124,7 +124,7 @@ The downloaded CSV file is loaded into a Pandas DataFrame to examine its structu
 df = pd.read_csv(raw_csv)
 
 # Display the first five records
-df.head()
+df.head(3).T
 ```
 
 ### Dataset Dimensions
@@ -198,7 +198,16 @@ for column in categorical_columns:
 
 ```{python}
 # Generate descriptive statistics
-df.describe().round(2).T
+df.describe().round(2).T.rename(index={
+    "Tasks_Automated": "Tasks",
+    "Hours_Saved_Per_Week": "Weekly Hours",
+    "Productivity_Change_Percent": "Productivity (%)",
+    "Training_Hours": "Training Hours",
+    "Monthly_AI_Cost": "Monthly Cost",
+    "Job_Satisfaction": "Satisfaction",
+    "Trust_in_AI": "AI Trust",
+    "Error_Rate": "Error Rate"
+})
 ```
 
 ## Data Cleaning and Preparation
@@ -524,6 +533,8 @@ Each adoption record is connected to its corresponding country, industry, job ro
 ```{mermaid}
 %%| label: fig-database-erd
 %%| fig-cap: "Relational database model for AI agent adoption and workplace productivity"
+%%| fig-width: 5.5
+%%| fig-align: center
 
 erDiagram
     COUNTRIES ||--o{ ADOPTION_RECORDS : categorizes
@@ -910,7 +921,7 @@ df_database = df_database.rename(columns={
 # Standardize column names
 df_database.columns = df_database.columns.str.lower()
 
-df_database.head()
+df_database.head(3).T
 ```
 
 ### Validation of Foreign Key Mapping
@@ -1217,7 +1228,12 @@ filtered_records = pd.read_sql_query(
 
 print("Matching records:", len(filtered_records))
 
-filtered_records.head(10)
+filtered_records.head(10)[[
+    "record_id",
+    "year",
+    "country_name",
+    "ai_agent_usage"
+]]
 ```
 
 ### AI Agent Usage Across Industries
@@ -1265,7 +1281,9 @@ industry_analysis = pd.read_sql_query(
     conn
 )
 
-industry_analysis
+industry_analysis.rename(
+    columns=lambda col: col.replace("_", " ").title()
+)
 ```
 
 ### Time Savings by AI Agent Type
@@ -1892,7 +1910,7 @@ assert (
     == df_clean.isna().sum().sum()
 )
 
-df_analysis.head()
+df_analysis.head(3).T
 ```
 
 ## Numerical Analysis Using NumPy
